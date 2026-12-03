@@ -1,7 +1,6 @@
-from pathlib import Path
-
 import pytest
 
+from backend.settings import get_settings
 from backend.sql_tool import QueryResult
 from backend.widgets.catalog import catalog_prompt, load_catalog
 from backend.widgets.operations import (
@@ -11,7 +10,7 @@ from backend.widgets.operations import (
     validate_components,
 )
 
-CATALOG = load_catalog(Path(__file__).resolve().parents[2] / "shared" / "a2ui-catalog.json")
+CATALOG = load_catalog(get_settings(require_key=False).catalog_path)
 
 
 def _result(rows=None):
@@ -105,3 +104,77 @@ def test_catalog_prompt_lists_components():
     for name in ("WidgetCard", "Metric", "BarChart", "LineChart", "PieChart", "DataTable"):
         assert name in text
     assert "number|currency|percent" in text
+
+
+def _bad(mutate):
+    comps = _good()
+    mutate(comps)
+    with pytest.raises(BindingError):
+        validate_components(comps, CATALOG)
+
+
+def test_validate_rejects_nested_dict_data():
+    _bad(lambda c: c[1].update(extra={"rows": [{"x": 1}]}))
+
+
+def test_validate_rejects_list_of_lists():
+    _bad(lambda c: c[1].update(yKeys=[[1, 2]]))
+
+
+def test_validate_rejects_scalar_list_in_unknown_prop():
+    _bad(lambda c: c[1].update(extra=[1, 2, 3]))
+
+
+def test_validate_rejects_unknown_prop():
+    _bad(lambda c: c[1].update(bogus="x"))
+
+
+def test_validate_rejects_bad_enum():
+    comps = [{"id": "root", "component": "Metric", "label": "T", "value": {"path": "/rows/0/t"}, "format": "euro"}]
+    with pytest.raises(BindingError):
+        validate_components(comps, CATALOG)
+
+
+def test_validate_rejects_missing_required_xkey():
+    _bad(lambda c: c[1].pop("xKey"))
+
+
+def test_validate_rejects_bad_datatable_column():
+    comps = [
+        {"id": "root", "component": "DataTable", "data": {"path": "/rows"}, "columns": [{"key": "a", "label": "A", "x": 1}]}
+    ]
+    with pytest.raises(BindingError):
+        validate_components(comps, CATALOG)
+    comps[0]["columns"] = [{"key": "a", "label": "A", "format": "bad"}]
+    with pytest.raises(BindingError):
+        validate_components(comps, CATALOG)
+
+
+def test_validate_rejects_non_dict_component():
+    with pytest.raises(BindingError):
+        validate_components(_good() + ["oops"], CATALOG)
+
+
+def test_validate_rejects_duplicate_id():
+    _bad(lambda c: c.append(dict(c[1])))
+
+
+def test_validate_rejects_basic_component_data():
+    comps = [{"id": "root", "component": "Column", "children": ["a"], "extra": {"x": [1]}}]
+    with pytest.raises(BindingError):
+        validate_components(comps, CATALOG)
+    comps = [{"id": "root", "component": "Text", "text": [{"a": 1}]}]
+    with pytest.raises(BindingError):
+        validate_components(comps, CATALOG)
+
+
+def test_validate_accepts_template_children():
+    comps = [{"id": "root", "component": "Row", "children": {"componentId": "x", "path": "/rows"}}]
+    validate_components(comps, CATALOG)
+
+
+def test_build_operations_does_not_alias_rows():
+    result = _result()
+    ops = build_operations("s1", _good(), result, "dashboard-catalog", is_update=False)
+    ops[-1]["updateDataModel"]["value"]["rows"][0]["day"] = "X"
+    assert result.rows[0]["day"] == "Mon"
