@@ -1,0 +1,53 @@
+{
+  "catalogId": "dashboard-catalog",
+  "components": {
+    "WidgetCard": {
+      "description": "Card wrapper with a title; holds one child component.",
+      "props": {
+        "title": {"type": "string", "description": "Card title", "bound": false},
+        "subtitle": {"type": "string", "description": "Secondary text", "bound": false, "optional": true},
+        "child": {"type": "string", "description": "Id of the child component", "bound": false}
+      }
+    },
+    "Metric": {
+      "description": "Single headline number.",
+      "props": {
+        "label": {"type": "string", "description": "Metric label", "bound": false},
+        "value": {"type": "number", "description": "Bound data path to the value, e.g. {\"path\": \"/rows/0/total\"}", "bound": true},
+        "format": {"type": "string", "description": "Display format", "bound": false, "enum": ["number", "currency", "percent"]}
+      }
+    },
+    "BarChart": {
+      "description": "Bar chart over query rows.",
+      "props": {
+        "data": {"type": "array", "description": "Bound data path, always {\"path\": \"/rows\"}", "bound": true},
+        "xKey": {"type": "string", "description": "Column name for the x axis", "bound": false},
+        "yKeys": {"type": "string[]", "description": "Column names for the bars", "bound": false},
+        "stacked": {"type": "boolean", "description": "Stack the bars", "bound": false, "optional": true}
+      }
+    },
+    "LineChart": {
+      "description": "Line chart over query rows.",
+      "props": {
+        "data": {"type": "array", "description": "Bound data path, always {\"path\": \"/rows\"}", "bound": true},
+        "xKey": {"type": "string", "description": "Column name for the x axis", "bound": false},
+        "yKeys": {"type": "string[]", "description": "Column names for the lines", "bound": false}
+      }
+    },
+    "PieChart": {
+      "description": "Pie chart over query rows.",
+      "props": {
+        "data": {"type": "array", "description": "Bound data path, always {\"path\": \"/rows\"}", "bound": true},
+        "nameKey": {"type": "string", "description": "Column name for slice labels", "bound": false},
+        "valueKey": {"type": "string", "description": "Column name for slice values", "bound": false}
+      }
+    },
+    "DataTable": {
+      "description": "Table over query rows.",
+      "props": {
+        "data": {"type": "array", "description": "Bound data path, always {\"path\": \"/rows\"}", "bound": true},
+        "columns": {"type": "array", "description": "Column definitions: list of {key, label, format?}", "bound": false}
+      }
+    }
+  }
+}
