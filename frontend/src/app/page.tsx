@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createDashboard,
   deleteDashboard,
@@ -10,6 +10,7 @@ import {
   renameDashboard,
   type Dashboard,
 } from "@/lib/api";
+import { EditableTitle } from "@/components/EditableTitle";
 
 const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -29,40 +30,6 @@ function relativeTime(iso: string): string {
 }
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-function TitleEditor({
-  initial,
-  onCommit,
-  onCancel,
-}: {
-  initial: string;
-  onCommit: (title: string) => void;
-  onCancel: () => void;
-}) {
-  const [value, setValue] = useState(initial);
-  const done = useRef(false);
-  const finish = (commit: boolean) => {
-    if (done.current) return;
-    done.current = true;
-    const title = value.trim();
-    if (commit && title && title !== initial) onCommit(title);
-    else onCancel();
-  };
-  return (
-    <input
-      autoFocus
-      aria-label="Dashboard title"
-      className="flex-1 rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => finish(true)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") finish(true);
-        else if (e.key === "Escape") finish(false);
-      }}
-    />
-  );
-}
 
 export default function Home() {
   const router = useRouter();
@@ -148,7 +115,7 @@ export default function Home() {
           {dashboards.map((d) => (
             <li key={d.id} className="flex items-center gap-3 px-4 py-3">
               {editingId === d.id ? (
-                <TitleEditor
+                <EditableTitle
                   initial={d.title}
                   onCommit={(t) => onRename(d.id, t)}
                   onCancel={() => setEditingId(null)}
