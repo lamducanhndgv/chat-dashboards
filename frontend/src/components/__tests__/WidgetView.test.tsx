@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Widget } from "@/lib/api";
 import { WidgetView } from "../WidgetView";
 
@@ -58,4 +58,46 @@ describe("WidgetView", () => {
     render(<WidgetView widget={tableWidget([])} />);
     expect(await screen.findByText("No data")).toBeInTheDocument();
   });
+
+  it("updates in place when operations change, without warnings", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { rerender } = render(<WidgetView widget={tableWidget([{ name: "Ann", spent: 1 }])} />);
+    expect(await screen.findByText("Ann")).toBeInTheDocument();
+    rerender(<WidgetView widget={tableWidget([{ name: "Cy", spent: 2 }])} />);
+    expect(await screen.findByText("Cy")).toBeInTheDocument();
+    expect(screen.queryByText("Ann")).not.toBeInTheDocument();
+    const msgs = warn.mock.calls.map((c) => c.join(" "));
+    expect(msgs.some((m) => m.includes("already exists"))).toBe(false);
+  });
+
+  it("renders when stored operations lack createSurface", async () => {
+    const w = tableWidget([{ name: "Ann", spent: 120.5 }]);
+    w.operations = w.operations.slice(1);
+    render(<WidgetView widget={w} />);
+    expect(await screen.findByText("Ann")).toBeInTheDocument();
+    expect(screen.getByText("$120.50")).toBeInTheDocument();
+  });
+
+  it("BarChart and Metric render No data for empty data", async () => {
+    const w = tableWidget([]);
+    w.operations = [
+      w.operations[0],
+      {
+        version: "v0.9",
+        updateComponents: {
+          surfaceId: "w1",
+          components: [
+            { id: "root", component: "Column", children: ["bar", "m"] },
+            { id: "bar", component: "BarChart", data: { path: "/rows" }, xKey: "a", yKeys: ["b"] },
+            { id: "m", component: "Metric", label: "L", value: { path: "/rows/0/b" }, format: "number" },
+          ],
+        },
+      },
+      w.operations[2],
+    ];
+    render(<WidgetView widget={w} />);
+    expect(await screen.findAllByText("No data")).toHaveLength(2);
+  });
 });
+
+afterEach(() => vi.restoreAllMocks());
