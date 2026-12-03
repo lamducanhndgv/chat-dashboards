@@ -97,3 +97,15 @@ def test_updated_at_bumps_on_widget_write(tmp_path):
         c.execute("update dashboards set updated_at='2000-01-01T00:00:00+00:00'")
     store.delete_widget(db, "d", "w")
     assert store.get_dashboard(db, "d")["updated_at"] > "2000"
+
+
+def test_upsert_widget_id_on_other_dashboard_raises_value_error(tmp_path):
+    import pytest
+    db = _db(tmp_path)
+    store.ensure_dashboard(db, "A")
+    store.ensure_dashboard(db, "B")
+    q = store.save_query(db, "A", "s", _result())
+    store.upsert_widget(db, "A", "w", "T", "D", q, [], [])
+    with pytest.raises(ValueError, match="another dashboard"):
+        store.upsert_widget(db, "B", "w", "T", "D", q, [], [])
+    assert store.get_widget(db, "A", "w")["title"] == "T"

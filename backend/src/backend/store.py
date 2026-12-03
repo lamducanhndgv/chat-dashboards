@@ -155,6 +155,10 @@ def upsert_widget(
         existing = conn.execute(
             "SELECT 1 FROM widgets WHERE id=? AND dashboard_id=?", (widget_id, dashboard_id)
         ).fetchone()
+        if not existing and conn.execute(
+            "SELECT 1 FROM widgets WHERE id=?", (widget_id,)
+        ).fetchone():
+            raise ValueError(f"widget id {widget_id!r} already exists on another dashboard")
         if existing:
             conn.execute(
                 "UPDATE widgets SET title=?, description=?, query_id=?, components_json=?, "

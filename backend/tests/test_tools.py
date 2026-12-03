@@ -133,3 +133,54 @@ def test_remove_widget_other_dashboard(env):
     assert tools["remove_widget"](widget_id=wid, tool_context=ctx("other")) == {"removed": False}
     assert store.get_widget(settings.app_db, "dash", wid) is not None
     assert tools["remove_widget"](widget_id=wid, tool_context=ctx("dash")) == {"removed": True}
+
+
+def test_unexpected_designer_error_returns_error(env):
+    settings, _, tools = env
+    class Boom:
+        async def design(self, *a, **k):
+            raise RuntimeError("provider down")
+    t = {x.tool_name: x for x in build_tools(settings, Boom())}
+    q = t["run_sql"](sql=SQL, tool_context=ctx("dash"))
+    out = run(t["render_widget"](request="r", query_id=q["query_id"], tool_context=ctx("dash")))
+    assert out == {"error": "provider down"}
+
+
+def test_unreadable_db_returns_error_not_raise(env, tmp_path):
+    settings, designer, _ = env
+    from dataclasses import replace
+    bad = replace(settings, shop_db=tmp_path / "missing" / "x.db")
+    t = {x.tool_name: x for x in build_tools(bad, designer)}
+    assert t["get_schema"](tool_context=ctx("dash")).startswith("error:")
+    assert "error" in t["run_sql"](sql=SQL, tool_context=ctx("dash"))
+    broken = replace(settings, app_db=tmp_path / "missing" / "app.db")
+    t = {x.tool_name: x for x in build_tools(broken, designer)}
+    assert "error" in t["run_sql"](sql=SQL, tool_context=ctx("dash"))
+    assert "error" in t["list_widgets"](tool_context=ctx("dash"))
+    assert "error" in t["remove_widget"](widget_id="w", tool_context=ctx("dash"))
+
+
+def test_cross_dashboard_isolation(env):
+    settings, _, tools = env
+    store.ensure_dashboard(settings.app_db, "B")
+    q = tools["run_sql"](sql=SQL, tool_context=ctx("dash"))
+    wid = _render(tools, q["query_id"])["widget_id"]
+    before = store.get_widget(settings.app_db, "dash", wid)
+    # (a) update A's widget as B
+    out = run(tools["render_widget"](request="r", query_id=q["query_id"], widget_id=wid, tool_context=ctx("B")))
+    assert "error" in out
+    assert store.get_widget(settings.app_db, "dash", wid) == before
+    # (b) A's query from B
+    out = run(tools["render_widget"](request="r", query_id=q["query_id"], tool_context=ctx("B")))
+    assert "error" in out
+    # (c) listing
+    assert tools["list_widgets"](tool_context=ctx("B")) == []
+
+
+def test_sample_rows_capped_at_five(env):
+    settings, designer, tools = env
+    q = tools["run_sql"](sql="SELECT name FROM customers", tool_context=ctx("dash"))
+    saved = store.load_query(settings.app_db, "dash", q["query_id"])
+    assert len(saved.rows) > 5
+    _render(tools, q["query_id"])
+    assert len(designer.calls[0][2]) == min(5, len(saved.rows))

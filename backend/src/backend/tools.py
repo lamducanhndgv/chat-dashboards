@@ -4,6 +4,9 @@ The dashboard id is the AG-UI thread id, kept in ``agent.state["thread_id"]``.
 Tools never raise; failures come back as ``{"error": ...}``.
 """
 
+import functools
+import inspect
+import logging
 import uuid
 
 from strands import ToolContext, tool
@@ -15,6 +18,8 @@ from backend.widgets.catalog import load_catalog
 from backend.widgets.designer import DesignError, Designer
 from backend.widgets.operations import BindingError, build_operations, envelope, validate_components
 
+logger = logging.getLogger("backend.tools")
+
 PREVIEW_ROWS = 10
 SAMPLE_ROWS = 5
 _NO_DASHBOARD = "No dashboard is associated with this conversation (missing thread_id)"
@@ -24,12 +29,41 @@ def _dashboard_id(tool_context: ToolContext) -> str | None:
     return tool_context.agent.state.get("thread_id") or None
 
 
+def _safe(error_value=lambda msg: {"error": msg}):
+    """Wrap a tool function so any exception becomes an error value (and is logged)."""
+
+    def decorate(fn):
+        def handle(e: Exception):
+            logger.exception("tool %s failed", fn.__name__)
+            return error_value(str(e) or type(e).__name__)
+
+        if inspect.iscoroutinefunction(fn):
+            @functools.wraps(fn)
+            async def awrapper(*a, **k):
+                try:
+                    return await fn(*a, **k)
+                except Exception as e:
+                    return handle(e)
+            return awrapper
+
+        @functools.wraps(fn)
+        def wrapper(*a, **k):
+            try:
+                return fn(*a, **k)
+            except Exception as e:
+                return handle(e)
+        return wrapper
+
+    return decorate
+
+
 def build_tools(settings: Settings, designer: Designer) -> list:
     catalog = load_catalog(settings.catalog_path)
     catalog_id = catalog["catalogId"]
     app_db = settings.app_db
 
     @tool(context=True)
+    @_safe(lambda msg: f"error: {msg}")
     def get_schema(tool_context: ToolContext) -> str:
         """Return the shop database schema (CREATE TABLE statements with row counts)."""
         try:
@@ -38,6 +72,7 @@ def build_tools(settings: Settings, designer: Designer) -> list:
             return f"error: {e}"
 
     @tool(context=True)
+    @_safe()
     def run_sql(sql: str, tool_context: ToolContext) -> dict:
         """Run one read-only SELECT/WITH query on the shop database.
 
@@ -66,6 +101,7 @@ def build_tools(settings: Settings, designer: Designer) -> list:
         }
 
     @tool(context=True)
+    @_safe()
     async def render_widget(
         request: str, query_id: str, tool_context: ToolContext, widget_id: str | None = None
     ) -> dict:
@@ -108,6 +144,7 @@ def build_tools(settings: Settings, designer: Designer) -> list:
         return {**envelope(ops), "widget_id": surface_id, "title": design.title}
 
     @tool(context=True)
+    @_safe()
     def list_widgets(tool_context: ToolContext) -> list[dict] | dict:
         """List the widgets on this dashboard (id, title, description, query_id, position)."""
         dashboard_id = _dashboard_id(tool_context)
@@ -125,6 +162,7 @@ def build_tools(settings: Settings, designer: Designer) -> list:
         ]
 
     @tool(context=True)
+    @_safe()
     def remove_widget(widget_id: str, tool_context: ToolContext) -> dict:
         """Remove a widget from this dashboard.
 
