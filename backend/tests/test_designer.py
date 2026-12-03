@@ -73,3 +73,43 @@ def test_prompt_serializes_non_json_values():
     _run(_designer([_design(GOOD)], prompts), [{"day": date(2026, 12, 3), "orders": 1}])
     assert "2026-12-03" in prompts[0]
     json.dumps(prompts[0])
+
+
+def _bad_key_design(component):
+    return _design([
+        {"id": "root", "component": "WidgetCard", "title": "T", "child": "c"},
+        {"id": "c", "data": {"path": "/rows"}, **component},
+    ])
+
+
+@pytest.mark.parametrize(
+    "component, missing",
+    [
+        ({"component": "BarChart", "xKey": "revenue", "yKeys": ["orders"]}, "revenue"),
+        ({"component": "LineChart", "xKey": "day", "yKeys": ["orders", "nope"]}, "nope"),
+        ({"component": "PieChart", "nameKey": "day", "valueKey": "total"}, "total"),
+        ({"component": "DataTable", "columns": [{"key": "ghost", "label": "G"}]}, "ghost"),
+    ],
+)
+def test_designer_rejects_unknown_column_keys(component, missing):
+    prompts = []
+    with pytest.raises(DesignError):
+        _run(_designer([_bad_key_design(component)] * 2, prompts))
+    assert f"unknown column '{missing}'; available: ['day', 'orders']" in prompts[1]
+
+
+def test_designer_rejects_unknown_metric_column():
+    metric = _design([
+        {"id": "root", "component": "WidgetCard", "title": "T", "child": "m"},
+        {"id": "m", "component": "Metric", "label": "L", "format": "number", "value": {"path": "/rows/0/revenue"}},
+    ])
+    prompts = []
+    with pytest.raises(DesignError):
+        _run(_designer([metric, metric], prompts))
+    assert "unknown column 'revenue'" in prompts[1]
+
+
+def test_designer_accepts_known_column_keys():
+    prompts = []
+    ok = _bad_key_design({"component": "PieChart", "nameKey": "day", "valueKey": "orders"})
+    assert _run(_designer([ok], prompts)).components == ok.components

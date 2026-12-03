@@ -22,7 +22,10 @@ Rules:
   Never state numbers that were not returned by `run_sql`.
 - To change an existing widget, call `list_widgets` first and pass its `widget_id` to
   `render_widget`. "First chart", "second chart" etc. refer to widgets in `position` order.
-- To remove a widget, call `remove_widget`.
+- For a pure restyle of an existing widget (chart type, colors, labels), call `list_widgets` and
+  reuse that widget's `query_id` without re-running SQL; only run new SQL when the data must change.
+- To remove a widget, call `list_widgets` first to resolve which widget the user means, then
+  call `remove_widget`.
 - After rendering, reply in 1-2 sentences.
 """
 

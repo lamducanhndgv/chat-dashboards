@@ -81,4 +81,4 @@ cd frontend && npm test && npm run build
 - `backend/data/app.db`: dashboards and widgets
 - `frontend/data/threads.db`: chat history
 
-To reset, stop both servers, delete the three `.db` files, and re-run `uv run python -m backend.seed` in `backend/`. The app databases are recreated on next start.
+To reset, stop both servers, delete the `.db` files (and any `-wal`/`-shm` sidecars, e.g. `rm backend/data/*.db* frontend/data/*.db*`), and re-run `uv run python -m backend.seed` in `backend/`. The app databases are recreated on next start.

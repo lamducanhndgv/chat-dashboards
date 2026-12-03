@@ -20,6 +20,32 @@ from backend.widgets.operations import BindingError, validate_components
 MAX_SAMPLE_ROWS = 5
 
 
+def check_column_bindings(components: list[dict], columns: list[str]) -> None:
+    """Raise BindingError if a data-key prop references a column not in ``columns``."""
+
+    def need(key: Any) -> None:
+        if key not in columns:
+            raise BindingError(f"unknown column {key!r}; available: {columns}")
+
+    for comp in components:
+        name = comp.get("component")
+        if name in ("BarChart", "LineChart"):
+            need(comp.get("xKey"))
+            for key in comp.get("yKeys", []):
+                need(key)
+        elif name == "PieChart":
+            need(comp.get("nameKey"))
+            need(comp.get("valueKey"))
+        elif name == "DataTable":
+            for col in comp.get("columns", []):
+                need(col.get("key") if isinstance(col, dict) else None)
+        elif name == "Metric":
+            path = (comp.get("value") or {}).get("path", "")
+            prefix = "/rows/0/"
+            if path.startswith(prefix):
+                need(path[len(prefix):])
+
+
 class WidgetDesign(BaseModel):
     title: str
     description: str
@@ -129,6 +155,7 @@ class ClaudeDesigner:
             try:
                 design = await self._invoke(attempt)
                 validate_components(design.components, self._catalog)
+                check_column_bindings(design.components, columns)
                 return design
             except (BindingError, StructuredOutputException) as exc:
                 error = exc

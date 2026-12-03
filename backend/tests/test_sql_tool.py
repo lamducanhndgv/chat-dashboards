@@ -83,3 +83,20 @@ def test_schema_text_lists_tables(shop_db):
     assert "CREATE TABLE orders" in text
     assert "order_items" in text
     assert "rows" in text
+
+
+def test_duplicate_column_names_rejected(shop_db):
+    with pytest.raises(SqlError, match=r"duplicate column names: name; alias them with AS"):
+        execute_readonly(
+            shop_db,
+            "SELECT c.name, p.name FROM customers c, products p LIMIT 1",
+        )
+
+
+def test_query_timeout(shop_db):
+    heavy = (
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 2000) "
+        "SELECT count(*) FROM n a, n b, n c"
+    )
+    with pytest.raises(SqlError, match="query timed out after"):
+        execute_readonly(shop_db, heavy, timeout_s=0.05)

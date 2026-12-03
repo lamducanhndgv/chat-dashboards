@@ -16,7 +16,7 @@ from backend.settings import Settings
 from backend.sql_tool import SqlError, execute_readonly, get_schema_text
 from backend.widgets.catalog import load_catalog
 from backend.widgets.designer import DesignError, Designer
-from backend.widgets.operations import BindingError, build_operations, envelope, validate_components
+from backend.widgets.operations import BindingError, build_operations, validate_components
 
 logger = logging.getLogger("backend.tools")
 
@@ -141,7 +141,7 @@ def build_tools(settings: Settings, designer: Designer) -> list:
             app_db, dashboard_id, surface_id, design.title, design.description,
             query_id, design.components, ops,
         )
-        return {**envelope(ops), "widget_id": surface_id, "title": design.title}
+        return {"widget_id": surface_id, "title": design.title, "row_count": len(result.rows)}
 
     @tool(context=True)
     @_safe()

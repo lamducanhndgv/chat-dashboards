@@ -14,7 +14,7 @@
       "props": {
         "label": {"type": "string", "description": "Metric label", "bound": false},
         "value": {"type": "number", "description": "Bound data path to the value, e.g. {\"path\": \"/rows/0/total\"}", "bound": true},
-        "format": {"type": "string", "description": "Display format", "bound": false, "enum": ["number", "currency", "percent"]}
+        "format": {"type": "string", "description": "Display format; percent expects a 0-1 ratio (e.g. 0.125 shows as 12.5%), not 0-100", "bound": false, "enum": ["number", "currency", "percent"]}
       }
     },
     "BarChart": {
@@ -46,7 +46,7 @@
       "description": "Table over query rows.",
       "props": {
         "data": {"type": "array", "description": "Bound data path, always {\"path\": \"/rows\"}", "bound": true},
-        "columns": {"type": "array", "description": "Column definitions: list of {key, label, format?}", "bound": false}
+        "columns": {"type": "array", "description": "Column definitions: list of {key, label, format?}; format is number|currency|percent, and percent expects a 0-1 ratio (e.g. 0.125 shows as 12.5%), not 0-100", "bound": false}
       }
     }
   }

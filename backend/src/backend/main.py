@@ -15,7 +15,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.settings = settings
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
+        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -29,4 +29,4 @@ def create_app_from_env() -> FastAPI:
 
 
 def run() -> None:
-    uvicorn.run("backend.main:create_app_from_env", factory=True, host="0.0.0.0", port=8000)
+    uvicorn.run("backend.main:create_app_from_env", factory=True, host="127.0.0.1", port=8000)

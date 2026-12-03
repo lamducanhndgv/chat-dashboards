@@ -5,6 +5,7 @@ the keyword/semicolon checks are defence in depth with friendlier errors.
 """
 
 import sqlite3
+import time
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -75,15 +76,27 @@ def _connect(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
-def execute_readonly(db_path: Path, sql: str, max_rows: int = 500) -> QueryResult:
+def execute_readonly(
+    db_path: Path, sql: str, max_rows: int = 500, timeout_s: float = 10.0
+) -> QueryResult:
     statement = _validate(sql)
     try:
         with closing(_connect(db_path)) as conn:
+            deadline = time.monotonic() + timeout_s
+            # Returning non-zero aborts the running statement.
+            conn.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
             cursor = conn.execute(statement)
             columns = [d[0] for d in cursor.description or []]
             fetched = cursor.fetchmany(max_rows + 1)
+    except sqlite3.OperationalError as e:
+        if "interrupted" in str(e):
+            raise SqlError(f"query timed out after {timeout_s:g}s; simplify it") from e
+        raise SqlError(str(e)) from e
     except sqlite3.Error as e:
         raise SqlError(str(e)) from e
+    if len(set(columns)) != len(columns):
+        dupes = sorted({c for c in columns if columns.count(c) > 1})
+        raise SqlError(f"duplicate column names: {', '.join(dupes)}; alias them with AS")
     truncated = len(fetched) > max_rows
     rows = [dict(zip(columns, row)) for row in fetched[:max_rows]]
     return QueryResult(columns=columns, rows=rows, truncated=truncated)

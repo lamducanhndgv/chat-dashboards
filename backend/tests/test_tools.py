@@ -82,9 +82,12 @@ def test_render_widget_create_persists_exact_rows(env):
     q = tools["run_sql"](sql=SQL, tool_context=ctx("dash"))
     out = _render(tools, q["query_id"])
     assert out["widget_id"].startswith("w_") and out["title"] == "T"
-    assert out["a2ui_operations"][0].get("createSurface")
+    assert "a2ui_operations" not in out
+    assert out["row_count"] == len(store.load_query(settings.app_db, "dash", q["query_id"]).rows)
+    assert set(out) == {"widget_id", "title", "row_count"}
     saved = store.load_query(settings.app_db, "dash", q["query_id"])
     w = store.get_widget(settings.app_db, "dash", out["widget_id"])
+    assert w["operations"][0].get("createSurface")
     assert w["operations"][-1]["updateDataModel"]["value"]["rows"] == saved.rows
     assert len(designer.calls[0][2]) <= 5
 
@@ -95,7 +98,9 @@ def test_render_widget_update_keeps_id_no_create_op(env):
     wid = _render(tools, q["query_id"])["widget_id"]
     out = _render(tools, q["query_id"], widget_id=wid)
     assert out["widget_id"] == wid
-    assert not any("createSurface" in op for op in out["a2ui_operations"])
+    assert "a2ui_operations" not in out
+    w = store.get_widget(settings.app_db, "dash", wid)
+    assert not any("createSurface" in op for op in w["operations"])
     assert designer.calls[1][3] == COMPONENTS
     assert len(store.list_widgets(settings.app_db, "dash")) == 1
 
